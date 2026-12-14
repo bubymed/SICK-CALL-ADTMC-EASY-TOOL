@@ -873,4 +873,8 @@ h2.tpl.ptitle{display:flex;align-items:center;gap:8px;font-size:24px}
 .fc-go{background:var(--panel2,#2c2c2e);color:var(--text,#fff)}
 
 .ex-pre{white-space:pre-wrap;word-break:break-word;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--panel2,#2c2c2e);border-radius:10px;padding:10px;max-height:52vh;overflow:auto;margin:0}
-.exlink{display:inline-flex;align-items:center;min-height:44px;background:none;border:1px dashed var(--line,#3a3a3c);color:var(--blue,#0a84ff);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:600;margin:0 0 8px 8px;cursor:pointer;font-family:inherit}
+.exlink{display:inline-flex;align-items:center;min-height:44px;background:none;border:1px dashed var(--line,#3a3a3c);color:var(--blue,#0a84ff);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:600;margin:0 0 8px 0;cursor:pointer;font-family:inherit}
+
+/* v49 — decision-point items the history already denied / items que la historia ya negó */
+.chip.den{opacity:.62}
+.chip .dnote{font-style:normal;font-size:.8em;color:var(--dim);margin-left:4px}
