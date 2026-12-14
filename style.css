@@ -847,3 +847,30 @@ h2.tpl.ptitle{display:flex;align-items:center;gap:8px;font-size:24px}
 .bnbox{margin-top:8px}.bnbox input[type=text]{width:100%;margin-top:6px}
 
 .rfgate{margin:14px 0;padding:16px;border-radius:14px;border:2px dashed #e0922f;background:var(--warn-bg);text-align:center}.rfg-t{font-weight:700;font-size:1.05em;margin-bottom:6px}.rfg-s{font-size:.92em;opacity:.9;margin-bottom:12px;line-height:1.45}.rfg-b{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:var(--acc-t,#fff);font:700 16px inherit;font-family:inherit}
+
+/* v48 — bigger tap targets (finger / glove friendly). The look stays the same; only the hit area grows.
+   Botones más grandes para el dedo o con guantes: se ve igual, solo crece el área que responde al toque. */
+.rf-all{padding:12px 10px!important;min-height:44px;display:inline-flex;align-items:center}
+.hprog .hall{padding:12px 8px;display:inline-flex;align-items:center;min-height:44px}
+.finbar .finlinks{gap:6px}
+.finbar .finlinks a{padding:13px 12px;min-height:44px;display:inline-flex;align-items:center}
+.htb{position:relative}
+.htb::after{content:"";position:absolute;inset:-11px}
+.langsw button{padding:9px 13px!important;min-height:36px}
+.clr{padding:9px 12px!important;min-height:36px;display:inline-flex;align-items:center}
+.gstart.sm{padding:13px 16px!important;min-height:44px}
+#peek .pk-copy{min-height:44px}
+.hprog .hl{min-width:36px;height:36px;padding:0 4px}
+
+/* v48 — pre-finish check / Chequeo antes de terminar */
+.fcbox{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.fc-in{width:100%;max-width:560px;background:var(--panel,#1c1c1e);color:var(--text,#fff);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.4)}
+.fc-t{font-weight:700;font-size:1.05em;margin-bottom:10px}
+.fc-i{font-size:.95em;line-height:1.4;margin:6px 0}
+.fc-b{display:flex;gap:10px;margin-top:16px}
+.fc-b button{flex:1;min-height:48px;border:0;border-radius:12px;font:600 16px inherit;font-family:inherit;cursor:pointer}
+.fc-back{background:var(--accent);color:var(--accent-txt,#000)}
+.fc-go{background:var(--panel2,#2c2c2e);color:var(--text,#fff)}
+
+.ex-pre{white-space:pre-wrap;word-break:break-word;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--panel2,#2c2c2e);border-radius:10px;padding:10px;max-height:52vh;overflow:auto;margin:0}
+.exlink{display:inline-flex;align-items:center;min-height:44px;background:none;border:1px dashed var(--line,#3a3a3c);color:var(--blue,#0a84ff);border-radius:12px;padding:8px 14px;font-size:14px;font-weight:600;margin:0 0 8px 8px;cursor:pointer;font-family:inherit}
