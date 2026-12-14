@@ -4,7 +4,7 @@
    go: optional button target — a tab/view name ('admeds', 'perfiles', 'more') or 'proto:J-3'. */
 const WHATSNEW=[
  {v:'v50',items:[
-   {i:'🩺',en:'<b>"Vitals not taken" button.</b> Inside the vitals block, tap "Vitals not taken" when you did not take them. The note says VS: not taken and the clinic-referral reminder no longer nags about it. Typing any vital clears it.',es:'<b>Botón "Vitales no tomados".</b> Dentro del bloque de vitales, toca "Vitales no tomados" cuando no los tomaste. La nota dice VS: not taken y el recordatorio del referido a la clínica ya no insiste. Si escribes un vital, se quita solo.'}
+   {i:'🩺',en:'<b>"Vitals not taken" button.</b> Inside the vitals block, tap "Vitals not taken" when you did not take them. The note says VS: not taken and the clinic-referral reminder no longer nags about it. Typing any vital clears it. Women also get an "LMP unknown" button.',es:'<b>Botón "Vitales no tomados".</b> Dentro del bloque de vitales, toca "Vitales no tomados" cuando no los tomaste. La nota dice VS: not taken y el recordatorio del referido a la clínica ya no insiste. Si escribes un vital, se quita solo. Para mujeres también hay un botón "FUM desconocida".'}
  ]},
  {v:'v49',items:[
    {i:'🩺',en:'<b>Vitals first.</b> The vitals row now sits right after the complaint, before the red flags and the history — take them first, as in a real sick call. Still optional: leave it closed if you did not take them.',es:'<b>Vitales primero.</b> La fila de vitales ahora está justo después del motivo de consulta, antes de las banderas rojas y la historia — tómalos primero, como en un sick call real. Sigue siendo opcional: déjala cerrada si no los tomaste.'},

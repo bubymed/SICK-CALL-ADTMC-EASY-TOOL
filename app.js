@@ -1800,7 +1800,7 @@ function vsLine(vl){const taken=vl.map(x=>x.split(' ')[0]);const miss=['T','HR',
   if(!vl.length)return paraOn()?'VS not taken':'VS: not taken';return 'VS: '+vl.join(', ')+(miss.length?' ('+miss.join(', ')+' not taken)':'');}
 function medsRecommended(){try{if(noteActive().some(t=>[...state[t.id].plan].some(p=>/Mendoza Pharmacy|mg|tab/i.test(p))))return true;return adNoteParts().plan.some(p=>/^Meds:/i.test(p));}catch(e){return false;}}
 function lmpLine(){if(!gFlags.female)return '';const ld=lmpDays();
-  return (gFlags.lmp?'LMP: '+new Date(gFlags.lmp+'T00:00:00').toDateString().slice(4)+' ('+ld+' d ago)':'LMP: not documented')+(gFlags.preg?' — possible pregnancy':'')+(gFlags.lact?' — lactating':'')+'.';}
+  return (gFlags.lmp?'LMP: '+new Date(gFlags.lmp+'T00:00:00').toDateString().slice(4)+' ('+ld+' d ago)':(gFlags.lmpNA?'LMP: unknown / not asked':'LMP: not documented'))+(gFlags.preg?' — possible pregnancy':'')+(gFlags.lact?' — lactating':'')+'.';}
 const SD_LBL={a:'Allergies',m:'Meds',phx:'PMH',l:'Last oral intake',e:'Events',seen:'Seen before',lmp:'LMP'};
 function cap1(x){return x?x.charAt(0).toUpperCase()+x.slice(1):x;}
 function fieldSentence(f,s){const v=joinSel(f,s);if(!v)return '';
@@ -2212,7 +2212,7 @@ const gFlags={sex:'',female:false,lmp:'',preg:false,lact:false,aviation:false,mr
 let ad={pfb:'',pid:null,rf:{},rfDone:false,dp:{},dpDone:{},out:{},ret:false,worse:false,prov:'',vovr:false,sympBP:false,stBP:'',stHR:'',q:'',cat:'',prev:null,log:[],sel:{},ref:{dd:false,told:false},noAutoSoap:false};
 function adResetProto(){ad.dpOpen={};ad.planEdit=false;ad.dutyEdit=false;ad.iq=null;ad.hfull=false;ad.pid=null;ad.rf={};ad.rfDone=false;ad.dp={};ad.dpDone={};ad.out={};ad.sel={};ad.pl={};ad.dur=null;ad.peOk={};}
 function adResetAll(){adResetProto();ad.ou={on:false,unit:''};ad.ref={dd:false,told:false,bn:false,role:'',who:'',why:''};ad.fmt=null;ad.noAutoSoap=false;ad.pfb='';ad.linked=[];ad.ret=false;ad.worse=false;ad.prov='';ad.vovr=false;ad.vns=false;ad.sympBP=false;ad.stBP='';ad.stHR='';ad.prev=null;ad.log=[];
-  gFlags.sex='';gFlags.female=false;gFlags.lmp='';gFlags.preg=false;gFlags.lact=false;gFlags.mrc='';}
+  gFlags.sex='';gFlags.female=false;gFlags.lmp='';gFlags.lmpNA=false;gFlags.preg=false;gFlags.lact=false;gFlags.mrc='';}
 /* Screening answers -> history / exam wording (data/notetags.js) */
 /* Same finding said twice, or said both ways: the history chips (OPQRST) and the ADTMC screening can mention the same symptom.
    Un mismo hallazgo dicho dos veces, o dicho en positivo y negativo: las fichas de historia y el tamizaje ADTMC pueden mencionar el mismo síntoma. */
@@ -2607,20 +2607,20 @@ function adPatientInner(){
   }
   h+='<span class="chip '+(gFlags.aviation?'on':'')+'" onclick="gfTog(\'aviation\')">Flight / dive status</span></div>';
   h+='<div class="subrow">';
-  if(gFlags.female)h+='<div class="half"><div class="mini">LMP (date)</div><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn"></div>';
+  if(gFlags.female)h+='<div class="half"><div class="mini">LMP (date)</div><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn"></div><div class="half" style="align-self:end"><span class="chip '+(gFlags.lmpNA?'on':'')+'" onclick="gFlags.lmpNA=!gFlags.lmpNA;if(gFlags.lmpNA)gFlags.lmp=\'\';renderMain();renderNote()">'+L('LMP unknown / not asked','FUM desconocida / no preguntada')+'</span></div>';
   h+='<div class="half"><div class="mini">MRC status / delinquent requirements</div><input type="text" value="'+q$(gFlags.mrc)+'" placeholder="e.g. MRC 1, PHA overdue" oninput="gfSet(\'mrc\',this.value,1)"></div></div>';
   if(gFlags.female&&ld!==null)h+='<div class="'+(ld>28?'warn':'note-hint')+'" style="margin-top:8px;margin-bottom:0">LMP '+ld+' days ago'+(ld>28?' — >28 days: contact provider; treat as possible pregnancy until ruled out (hCG).':'.')+'</div>';
   return h+'</div>';
 }
-function gfTog(k){gFlags[k]=!gFlags[k];if(k==='female'){gFlags.sex=gFlags.female?'F':'';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';}}renderMain();renderNote();}
+function gfTog(k){gFlags[k]=!gFlags[k];if(k==='female'){gFlags.sex=gFlags.female?'F':'';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';gFlags.lmpNA=false;}}renderMain();renderNote();}
 /* Sex selector at the top of every protocol (v41): M / F. F opens LMP, pregnancy and lactation right there. */
-function gfSex(x){gFlags.sex=gFlags.sex===x?'':x;gFlags.female=gFlags.sex==='F';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';}if(ad.pid&&/^E-/.test(ad.pid)&&view==='tpl'){try{cur=protoTpl(ad.pid).tid;}catch(e){}}renderNav();renderMain();renderNote();}
+function gfSex(x){gFlags.sex=gFlags.sex===x?'':x;gFlags.female=gFlags.sex==='F';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';gFlags.lmpNA=false;}if(ad.pid&&/^E-/.test(ad.pid)&&view==='tpl'){try{cur=protoTpl(ad.pid).tid;}catch(e){}}renderNav();renderMain();renderNote();}
 function sexRow(){const c=(x,t)=>'<span class="chip '+(gFlags.sex===x?'on':'')+'" onclick="gfSex(\''+x+'\')">'+t+'</span>';const ld=lmpDays();
   let h='<div class="field sexrow" style="padding:8px 12px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="min-width:42px">'+L('Sex','Sexo')+'</b>'+c('M',L('Male','Hombre'))+c('F',L('Female','Mujer'))+(gFlags.sex?'':'<span class="dim" style="font-size:.85em">'+L('tap one','elige uno')+'</span>')+'</div>';
-  if(gFlags.female){h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="mini" style="min-width:42px">LMP</span><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn" style="max-width:170px"><span class="chip '+(gFlags.preg?'on':'')+'" onclick="gfTog(\'preg\')">'+L('Possible pregnancy','Posible embarazo')+'</span><span class="chip '+(gFlags.lact?'on':'')+'" onclick="gfTog(\'lact\')">'+L('Lactating','Lactando')+'</span></div>';
+  if(gFlags.female){h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="mini" style="min-width:42px">LMP</span><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn" style="max-width:170px"><span class="chip '+(gFlags.lmpNA?'on':'')+'" onclick="gFlags.lmpNA=!gFlags.lmpNA;if(gFlags.lmpNA)gFlags.lmp=\'\';renderMain();renderNote()">'+L('LMP unknown / not asked','FUM desconocida / no preguntada')+'</span><span class="chip '+(gFlags.preg?'on':'')+'" onclick="gfTog(\'preg\')">'+L('Possible pregnancy','Posible embarazo')+'</span><span class="chip '+(gFlags.lact?'on':'')+'" onclick="gfTog(\'lact\')">'+L('Lactating','Lactando')+'</span></div>';
     if(ld!==null)h+='<div class="'+(ld>28?'warn':'note-hint')+'" style="margin:8px 0 0">LMP '+ld+' '+L('days ago','días')+(ld>28?' — '+L('>28 days: contact provider; treat as possible pregnancy until ruled out (hCG).','>28 días: contactar al proveedor; tratar como posible embarazo hasta descartarlo (hCG).'):'.')+'</div>';}
   return h+'</div>';}
-function gfSet(k,v,noRender){gFlags[k]=v;if(!noRender)renderMain();renderNote();}
+function gfSet(k,v,noRender){gFlags[k]=v;if(k==='lmp'&&v)gFlags.lmpNA=false;if(!noRender)renderMain();renderNote();}
 function adVBanner(){
   const v=adVitals();let h='<div id="vbanner">';
   if(v.abn.length)h+='<div class="rfbanner">⚠️ ABNORMAL VITALS (ADTMC global rule) → '+(ad.vovr?'<span style="color:var(--hint-txt)">provider reviewed and cleared to continue</span>':'REFER TO THE NEXT LEVEL OF CARE')+'<br><span style="font-weight:400">'+v.abn.map(q$).join('<br>')+'</span></div>';
