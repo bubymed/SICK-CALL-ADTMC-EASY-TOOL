@@ -1677,7 +1677,7 @@ function setDispo(tid,k){
     s.dispo=k;s.dispoTxt=t.dispo[k];}
   renderMain();renderNote();
 }
-function setVit(tid,k,v){gVitals[k]=v;tmMark('vitals');adVU();}
+function setVit(tid,k,v){gVitals[k]=v;if(String(v).trim())ad.vns=false;tmMark('vitals');adVU();}
 function cycleRf(tid,f){
   const rf=state[tid].rf;
   rf[f]=rf[f]==='neg'?'pos':(rf[f]==='pos'?undefined:'neg');
@@ -1800,7 +1800,7 @@ function vsLine(vl){const taken=vl.map(x=>x.split(' ')[0]);const miss=['T','HR',
   if(!vl.length)return paraOn()?'VS not taken':'VS: not taken';return 'VS: '+vl.join(', ')+(miss.length?' ('+miss.join(', ')+' not taken)':'');}
 function medsRecommended(){try{if(noteActive().some(t=>[...state[t.id].plan].some(p=>/Mendoza Pharmacy|mg|tab/i.test(p))))return true;return adNoteParts().plan.some(p=>/^Meds:/i.test(p));}catch(e){return false;}}
 function lmpLine(){if(!gFlags.female)return '';const ld=lmpDays();
-  return (gFlags.lmp?'LMP: '+new Date(gFlags.lmp+'T00:00:00').toDateString().slice(4)+' ('+ld+' d ago)':'LMP: not documented')+(gFlags.preg?' — possible pregnancy':'')+(gFlags.lact?' — lactating':'')+'.';}
+  return (gFlags.lmp?'LMP: '+new Date(gFlags.lmp+'T00:00:00').toDateString().slice(4)+' ('+ld+' d ago)':(gFlags.lmpNA?'LMP: unknown / not asked':'LMP: not documented'))+(gFlags.preg?' — possible pregnancy':'')+(gFlags.lact?' — lactating':'')+'.';}
 const SD_LBL={a:'Allergies',m:'Meds',phx:'PMH',l:'Last oral intake',e:'Events',seen:'Seen before',lmp:'LMP'};
 function cap1(x){return x?x.charAt(0).toUpperCase()+x.slice(1):x;}
 function fieldSentence(f,s){const v=joinSel(f,s);if(!v)return '';
@@ -2148,7 +2148,7 @@ function finishChecks(txt){const o=[];
    if(hi==='MCP'&&!/(^|\n)(P — PLAN|PLAN:|P:)/.test(txt))o.push(L('Minor care but the plan is empty — tap what you recommend.','Cuidado menor pero el plan está vacío — toca lo que recomiendas.'));
    if(clin){if(!(ad.ref&&ad.ref.dd))o.push(L('Clinic referral: DD 689 not marked as signed.','Referido a la clínica: DD 689 sin marcar como firmado.'));
     if(!(ad.ref&&ad.ref.told))o.push(L('Clinic referral: not marked that the Soldier was told why and which service.','Referido a la clínica: no se marcó que el soldado sabe por qué y a qué servicio.'));
-    if(/VS: not taken|VS not taken/.test(txt))o.push(L('Clinic referral without any vitals documented.','Referido a la clínica sin ningún signo vital documentado.'));}
+    if(!ad.vns&&/VS: not taken|VS not taken/.test(txt))o.push(L('Clinic referral without any vitals documented.','Referido a la clínica sin ningún signo vital documentado.'));}
    if(ad.pid){const R=adEval(getP(ad.pid));if(R.rfPend>0)o.push(L('Red flags not screened.','Banderas rojas sin revisar.'));}
   }catch(e){}
   return o;}
@@ -2211,8 +2211,8 @@ const CATS={a:'A · ENT',b:'B · MSK',c:'C · GI',d:'D · Cardio/Resp',e:'E · G
 const gFlags={sex:'',female:false,lmp:'',preg:false,lact:false,aviation:false,mrc:''};
 let ad={pfb:'',pid:null,rf:{},rfDone:false,dp:{},dpDone:{},out:{},ret:false,worse:false,prov:'',vovr:false,sympBP:false,stBP:'',stHR:'',q:'',cat:'',prev:null,log:[],sel:{},ref:{dd:false,told:false},noAutoSoap:false};
 function adResetProto(){ad.dpOpen={};ad.planEdit=false;ad.dutyEdit=false;ad.iq=null;ad.hfull=false;ad.pid=null;ad.rf={};ad.rfDone=false;ad.dp={};ad.dpDone={};ad.out={};ad.sel={};ad.pl={};ad.dur=null;ad.peOk={};}
-function adResetAll(){adResetProto();ad.ou={on:false,unit:''};ad.ref={dd:false,told:false,bn:false,role:'',who:'',why:''};ad.fmt=null;ad.noAutoSoap=false;ad.pfb='';ad.linked=[];ad.ret=false;ad.worse=false;ad.prov='';ad.vovr=false;ad.sympBP=false;ad.stBP='';ad.stHR='';ad.prev=null;ad.log=[];
-  gFlags.sex='';gFlags.female=false;gFlags.lmp='';gFlags.preg=false;gFlags.lact=false;gFlags.mrc='';}
+function adResetAll(){adResetProto();ad.ou={on:false,unit:''};ad.ref={dd:false,told:false,bn:false,role:'',who:'',why:''};ad.fmt=null;ad.noAutoSoap=false;ad.pfb='';ad.linked=[];ad.ret=false;ad.worse=false;ad.prov='';ad.vovr=false;ad.vns=false;ad.sympBP=false;ad.stBP='';ad.stHR='';ad.prev=null;ad.log=[];
+  gFlags.sex='';gFlags.female=false;gFlags.lmp='';gFlags.lmpNA=false;gFlags.preg=false;gFlags.lact=false;gFlags.mrc='';}
 /* Screening answers -> history / exam wording (data/notetags.js) */
 /* Same finding said twice, or said both ways: the history chips (OPQRST) and the ADTMC screening can mention the same symptom.
    Un mismo hallazgo dicho dos veces, o dicho en positivo y negativo: las fichas de historia y el tamizaje ADTMC pueden mencionar el mismo síntoma. */
@@ -2607,20 +2607,20 @@ function adPatientInner(){
   }
   h+='<span class="chip '+(gFlags.aviation?'on':'')+'" onclick="gfTog(\'aviation\')">Flight / dive status</span></div>';
   h+='<div class="subrow">';
-  if(gFlags.female)h+='<div class="half"><div class="mini">LMP (date)</div><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn"></div>';
+  if(gFlags.female)h+='<div class="half"><div class="mini">LMP (date)</div><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn"></div><div class="half" style="align-self:end"><span class="chip '+(gFlags.lmpNA?'on':'')+'" onclick="gFlags.lmpNA=!gFlags.lmpNA;if(gFlags.lmpNA)gFlags.lmp=\'\';renderMain();renderNote()">'+L('LMP unknown / not asked','FUM desconocida / no preguntada')+'</span></div>';
   h+='<div class="half"><div class="mini">MRC status / delinquent requirements</div><input type="text" value="'+q$(gFlags.mrc)+'" placeholder="e.g. MRC 1, PHA overdue" oninput="gfSet(\'mrc\',this.value,1)"></div></div>';
   if(gFlags.female&&ld!==null)h+='<div class="'+(ld>28?'warn':'note-hint')+'" style="margin-top:8px;margin-bottom:0">LMP '+ld+' days ago'+(ld>28?' — >28 days: contact provider; treat as possible pregnancy until ruled out (hCG).':'.')+'</div>';
   return h+'</div>';
 }
-function gfTog(k){gFlags[k]=!gFlags[k];if(k==='female'){gFlags.sex=gFlags.female?'F':'';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';}}renderMain();renderNote();}
+function gfTog(k){gFlags[k]=!gFlags[k];if(k==='female'){gFlags.sex=gFlags.female?'F':'';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';gFlags.lmpNA=false;}}renderMain();renderNote();}
 /* Sex selector at the top of every protocol (v41): M / F. F opens LMP, pregnancy and lactation right there. */
-function gfSex(x){gFlags.sex=gFlags.sex===x?'':x;gFlags.female=gFlags.sex==='F';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';}if(ad.pid&&/^E-/.test(ad.pid)&&view==='tpl'){try{cur=protoTpl(ad.pid).tid;}catch(e){}}renderNav();renderMain();renderNote();}
+function gfSex(x){gFlags.sex=gFlags.sex===x?'':x;gFlags.female=gFlags.sex==='F';if(!gFlags.female){gFlags.preg=false;gFlags.lact=false;gFlags.lmp='';gFlags.lmpNA=false;}if(ad.pid&&/^E-/.test(ad.pid)&&view==='tpl'){try{cur=protoTpl(ad.pid).tid;}catch(e){}}renderNav();renderMain();renderNote();}
 function sexRow(){const c=(x,t)=>'<span class="chip '+(gFlags.sex===x?'on':'')+'" onclick="gfSex(\''+x+'\')">'+t+'</span>';const ld=lmpDays();
   let h='<div class="field sexrow" style="padding:8px 12px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="min-width:42px">'+L('Sex','Sexo')+'</b>'+c('M',L('Male','Hombre'))+c('F',L('Female','Mujer'))+(gFlags.sex?'':'<span class="dim" style="font-size:.85em">'+L('tap one','elige uno')+'</span>')+'</div>';
-  if(gFlags.female){h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="mini" style="min-width:42px">LMP</span><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn" style="max-width:170px"><span class="chip '+(gFlags.preg?'on':'')+'" onclick="gfTog(\'preg\')">'+L('Possible pregnancy','Posible embarazo')+'</span><span class="chip '+(gFlags.lact?'on':'')+'" onclick="gfTog(\'lact\')">'+L('Lactating','Lactando')+'</span></div>';
+  if(gFlags.female){h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="mini" style="min-width:42px">LMP</span><input type="date" value="'+q$(gFlags.lmp)+'" onchange="gfSet(\'lmp\',this.value)" class="dateIn" style="max-width:170px"><span class="chip '+(gFlags.lmpNA?'on':'')+'" onclick="gFlags.lmpNA=!gFlags.lmpNA;if(gFlags.lmpNA)gFlags.lmp=\'\';renderMain();renderNote()">'+L('LMP unknown / not asked','FUM desconocida / no preguntada')+'</span><span class="chip '+(gFlags.preg?'on':'')+'" onclick="gfTog(\'preg\')">'+L('Possible pregnancy','Posible embarazo')+'</span><span class="chip '+(gFlags.lact?'on':'')+'" onclick="gfTog(\'lact\')">'+L('Lactating','Lactando')+'</span></div>';
     if(ld!==null)h+='<div class="'+(ld>28?'warn':'note-hint')+'" style="margin:8px 0 0">LMP '+ld+' '+L('days ago','días')+(ld>28?' — '+L('>28 days: contact provider; treat as possible pregnancy until ruled out (hCG).','>28 días: contactar al proveedor; tratar como posible embarazo hasta descartarlo (hCG).'):'.')+'</div>';}
   return h+'</div>';}
-function gfSet(k,v,noRender){gFlags[k]=v;if(!noRender)renderMain();renderNote();}
+function gfSet(k,v,noRender){gFlags[k]=v;if(k==='lmp'&&v)gFlags.lmpNA=false;if(!noRender)renderMain();renderNote();}
 function adVBanner(){
   const v=adVitals();let h='<div id="vbanner">';
   if(v.abn.length)h+='<div class="rfbanner">⚠️ ABNORMAL VITALS (ADTMC global rule) → '+(ad.vovr?'<span style="color:var(--hint-txt)">provider reviewed and cleared to continue</span>':'REFER TO THE NEXT LEVEL OF CARE')+'<br><span style="font-weight:400">'+v.abn.map(q$).join('<br>')+'</span></div>';
@@ -2630,7 +2630,7 @@ function adVBanner(){
 function adVitalsInputs(){
   const vv=gVitals,bad=adVitals();
   const f=(k,l,ph)=>'<label>'+l+'<input type="text" '+(k==='bp'?'':'inputmode="decimal" ')+'enterkeyhint="next" value="'+q$(vv[k])+'" placeholder="'+ph+'" oninput="setVit(\'\',\''+k+'\',this.value)" onchange="adVC()"></label>';
-  let h='<div class="field"><div class="lab"><span class="tag">VS</span><span class="name">Vitals</span><span class="ask">optional — only if you have the equipment</span></div><div class="vit">'+f('bp','BP','120/80')+f('hr','HR','72')+f('rr','RR','16')+f('temp','TEMP','98.6')+f('spo2','SpO2','98%')+f('pain','PAIN','0/10')+'</div>';
+  let h='<div class="field"><div class="lab"><span class="tag">VS</span><span class="name">Vitals</span><span class="ask">optional — only if you have the equipment</span></div><div class="chips" style="margin:0 0 8px"><span class="chip '+(ad.vns?'on':'')+'" onclick="ad.vns=!ad.vns;renderMain();renderNote()">'+L('Vitals not taken','Vitales no tomados')+'</span></div><div class="vit">'+f('bp','BP','120/80')+f('hr','HR','72')+f('rr','RR','16')+f('temp','TEMP','98.6')+f('spo2','SpO2','98%')+f('pain','PAIN','0/10')+'</div>';
   h+='<div class="subrow"><div class="half"><div class="mini">Standing (optional, orthostatic): BP</div><input type="text" value="'+q$(ad.stBP)+'" placeholder="110/70" oninput="ad.stBP=this.value;adVU()"></div><div class="half"><div class="mini">Standing HR</div><input type="text" value="'+q$(ad.stHR)+'" placeholder="95" oninput="ad.stHR=this.value;adVU()"></div></div>';
   h+='<div class="chips" style="margin-top:8px"><span class="chip '+(ad.sympBP?'on':'')+'" onclick="ad.sympBP=!ad.sympBP;renderMain();renderNote()">Low BP with symptoms (dizzy/presyncope)</span><span class="chip '+(ad.vovr?'on':'')+'" onclick="ad.vovr=!ad.vovr;renderMain();renderNote()" title="Only if the provider already reviewed and cleared you to continue">Provider reviewed abnormal vitals → continue</span></div></div>';
   return h;
@@ -2807,7 +2807,7 @@ function adOptHtml(){
   const _fo=foldOn();
   if(_fo){const vs=[['bp','BP'],['hr','HR'],['temp','T'],['spo2','SpO2']].filter(([k])=>(gVitals[k]||'').trim()).map(([k,l])=>l+' '+gVitals[k].trim());
     if(ad.ret)vs.unshift(L('return visit','regreso'));
-    const o=isFold('opt',ad.ret);h+=foldRow('opt',L('Vitals · LMP · return visit','Vitales · FUM · regreso'),vs.length?q$(vs.join(' · ')):L('optional','opcional'),o,ad.ret);
+    const o=isFold('opt',ad.ret);h+=foldRow('opt',L('Vitals · LMP · return visit','Vitales · FUM · regreso'),vs.length?q$(vs.join(' · ')):(ad.vns?L('vitals not taken','vitales no tomados'):L('optional','opcional')),o,ad.ret);
     if(!o)return h;h+='<div class="field fbody">'+adPatientInner()+adVitalsInputs();}
   else h+='<details class="dd" ontoggle="dd(\'adopt\',this.open)" '+((openDD.has('adopt')||ad.ret)?'open':'')+'><summary>Optional: vitals (if taken), LMP, return for same complaint'+(ad.ret?' <b class="cnt">return</b>':'')+'</summary><div style="padding:8px 10px">'+adPatientInner()+adVitalsInputs();
   h+='<div class="field"><div class="lab"><span class="tag s2">↩</span><span class="name">Returning for the same complaint?</span><span class="ask">M-1: never re-screened below AEM</span></div><div class="chips"><span class="chip '+(ad.ret?'on':'')+'" onclick="ad.ret=!ad.ret;if(!ad.ret)ad.worse=false;renderMain();renderNote()">Return for same complaint (already treated)</span>'+(ad.ret?'<span class="chip '+(ad.worse?'on':'')+'" onclick="ad.worse=!ad.worse;renderMain();renderNote()">Worsening / already seen by provider or AEM → clinic</span>':'')+'</div></div>';
@@ -3298,7 +3298,7 @@ async function tryUnlock(){
 }
 function lockNow(){if(settings.pin){document.getElementById('lock').style.display='flex';}}
 function showLockIfNeeded(){if(settings.pin)document.getElementById('lock').style.display='flex';}
-const APP_VER='v49';
+const APP_VER='v50';
 function updateApp(b){
   /* Only wipe the offline copy if the server answers — tapping this with no signal used to leave the app dead.
      Solo borra la copia offline si el servidor responde. */
