@@ -780,7 +780,7 @@ function renderGuided(){
     inner+=anyP?'<div class="rfbanner" style="margin-top:12px">🚩 '+L('RED FLAG — go straight to the decision and escalate.','BANDERA ROJA — ve directo a la decisión y escala.')+'</div><div class="algo-actions"><button style="background:var(--red);color:var(--on-red)" onclick="gToStep(\'add\')">⚠ '+L('Escalate ➜ decision','Escalar ➜ decisión')+'</button></div>'
       :'<div class="algo-actions"><button style="background:var(--green);color:var(--on-green)" onclick="gAllNeg()">✓ '+L('None — all negative, continue','Ninguna — todas negativas, continuar')+'</button></div>';
   } else if(step.k==='ads'){
-    const P=getP(ad.pid);inner='<div class="fname">🩺 '+L('ADTMC screening','Tamizaje ADTMC')+' · '+P.id+' '+q$(P.title)+'</div>'+adScreenHtml(P,adEval(P),{noRf:true});
+    const P=getP(ad.pid);inner='<div class="fname">🩺 '+L('ADTMC screening','Tamizaje ADTMC')+' · '+P.id+' '+q$(P.title)+'</div>'+adScreenHtml(P,adEval(P),{noRf:true})+adOptHtml();
   } else if(step.k==='add'){
     const P=getP(ad.pid);inner='<div class="fname">✅ '+L('Decision and plan','Decisión y plan')+'</div>'+adDecisionHtml(P,adEval(P));
   } else if(step.k==='rf'){
@@ -1182,6 +1182,7 @@ function renderMain(){
   h+=`<input type="text" placeholder="other CC..." value="${s.ccCustom}" oninput="cust('${cur}','__cc',this.value)"></div>`;
   }
   if(!ad.pid)h+=adSuggestHtml(t,s);
+  if(ad.pid)h+=adOptHtml();
   if(ad.pid&&getP(ad.pid)){const _pp=getP(ad.pid);if(rfList(_pp).length){h+=(_fo?_sec('🚩 '+L('Red flags — screen first','Banderas rojas — primero')):'<div class="secbar">🚩 '+L('Red flags — screen first','Banderas rojas — primero')+'</div>')+adRfBlock(_pp);
     if(rfList(_pp).some(f=>ad.rf[f]==='pos'))h+='<div class="rfbanner">🚩 '+L('Red flag present → refer to the next level of care. You can skip the rest of the history: ','Bandera roja → referir al siguiente nivel de atención. Puedes saltarte el resto de la historia: ')+'<span class="scr-link" onclick="var e=document.querySelector(\'.resbox\');if(e)e.scrollIntoView({behavior:\'smooth\',block:\'center\'})">'+L('go to decision','ir a la decisión')+' ›</span></div>';
     if(!_fo)h+='<div class="secbar">'+_hlab+'</div>';}}
@@ -2497,6 +2498,16 @@ function adPlanLines(it){
   if(it.rtc.on&&it.rtc.t)L.push(it.rtc.t.replace(/\.$/,'')+'.');
   return L.map(pShort);
 }
+/* Decision-point items the history already DENIED — shown dimmed with "history: no" so the medic does not answer the same thing twice (never selected for them).
+   Items del punto de decisión que la historia ya NEGÓ — se muestran atenuados con "historia: no" para no responder lo mismo dos veces (nunca se marcan solos). */
+function adDenies(){const s=state[cur];if(!s)return'';const a=[];for(const f in s.fields)s.fields[f].forEach(o=>{if(String(o).startsWith('DENY::'))a.push(String(o).slice(6));});return a.join(' | ').toLowerCase();}
+function adDPDen(st){const a=adDenies();if(!a)return[];
+  return st.items.map((it,j)=>{
+    if(/^no /i.test(it))return -1;
+    const w=it.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>3&&!['with','than','from','this','that','symptoms','present','recent','history','pain','known'].includes(x));
+    if(!w.length)return -1;
+    return w.every(x=>a.includes(x.replace(/s$/,'')))?j:-1;
+  }).filter(j=>j>=0);}
 function adDPSug(st){
   const a=adAnswers();
   return st.items.map((it,j)=>{
@@ -2789,6 +2800,20 @@ function adRfBlock(p){
   }
   return h;
 }
+/* Vitals · LMP · return visit — now right after the complaint (vitals are usually taken first; an abnormal one decides the category).
+   Vitales · FUM · regreso — ahora justo después del motivo de consulta (los vitales se toman primero; uno anormal decide la categoría). */
+function adOptHtml(){
+  let h='';
+  const _fo=foldOn();
+  if(_fo){const vs=[['bp','BP'],['hr','HR'],['temp','T'],['spo2','SpO2']].filter(([k])=>(gVitals[k]||'').trim()).map(([k,l])=>l+' '+gVitals[k].trim());
+    if(ad.ret)vs.unshift(L('return visit','regreso'));
+    const o=isFold('opt',ad.ret);h+=foldRow('opt',L('Vitals · LMP · return visit','Vitales · FUM · regreso'),vs.length?q$(vs.join(' · ')):L('optional','opcional'),o,ad.ret);
+    if(!o)return h;h+='<div class="field fbody">'+adPatientInner()+adVitalsInputs();}
+  else h+='<details class="dd" ontoggle="dd(\'adopt\',this.open)" '+((openDD.has('adopt')||ad.ret)?'open':'')+'><summary>Optional: vitals (if taken), LMP, return for same complaint'+(ad.ret?' <b class="cnt">return</b>':'')+'</summary><div style="padding:8px 10px">'+adPatientInner()+adVitalsInputs();
+  h+='<div class="field"><div class="lab"><span class="tag s2">↩</span><span class="name">Returning for the same complaint?</span><span class="ask">M-1: never re-screened below AEM</span></div><div class="chips"><span class="chip '+(ad.ret?'on':'')+'" onclick="ad.ret=!ad.ret;if(!ad.ret)ad.worse=false;renderMain();renderNote()">Return for same complaint (already treated)</span>'+(ad.ret?'<span class="chip '+(ad.worse?'on':'')+'" onclick="ad.worse=!ad.worse;renderMain();renderNote()">Worsening / already seen by provider or AEM → clinic</span>':'')+'</div></div>';
+  h+=_fo?'</div>':'</div></details>';
+  return h;
+}
 function adScreenHtml(p,R,opts){
   let h='';
   if(p.id==='F-6')h+='<div class="note-hint"><span class="chip" onclick="goRef(\'mace\')">🧠 Open MACE 2 tool (scoring)</span></div>';
@@ -2812,14 +2837,14 @@ function adScreenHtml(p,R,opts){
       continue;
     }
     n++;
-    const sel=ad.dp[i]||[],done=!!ad.dpDone[i],min=st.min||1,fired=done&&sel.length>=min;const sug=done?[]:adDPSug(st);
+    const sel=ad.dp[i]||[],done=!!ad.dpDone[i],min=st.min||1,fired=done&&sel.length>=min;const sug=done?[]:adDPSug(st),dn=done?[]:adDPDen(st).filter(j=>!sug.includes(j));
     {const y=st.yes||{};const pend=fired&&((y.out&&ad.out[i]===undefined)||y.tri);
      if(done&&!pend&&!(ad.dpOpen&&ad.dpOpen[i])){const res=fired?('YES: '+sel.map(j=>st.items[j]).join(', ')+(y.out&&ad.out[i]!==undefined?' → '+y.out[ad.out[i]].l:(y.d?' → '+LV[y.d].s:''))):(st.none?L('None','Ninguno'):L('None','Ninguno'));
        h+='<div class="algoq dpq dp1 '+(fired?'fired':'clear')+'" onclick="adDPOpen('+i+')"><span class="dp1n">DP '+n+'</span><span class="dp1r">'+(fired?'● ':'✓ ')+q$(res)+'</span><span class="dp1e">›</span></div>';continue;}}
     h+='<div class="algoq dpq'+(done?(fired?' fired':' clear'):'')+'"><div class="fname">Decision point '+n+(min>1?' · YES to ≥'+min+' → next action':' · any = YES')+'</div>';
     if(st.yes&&st.yes.a)h+='<div class="dpact">'+scrLink(st.yes.a)+'</div>';
     h+='<div class="chips">';
-    st.items.forEach((it,j)=>h+='<span class="chip '+(sel.includes(j)?'rfp':(sug.includes(j)?'sug':''))+'" onclick="adDPTog('+i+','+j+')">'+(sel.includes(j)?'YES · ':'')+q$(it)+htBtn(it)+'</span>');
+    st.items.forEach((it,j)=>h+='<span class="chip '+(sel.includes(j)?'rfp':(sug.includes(j)?'sug':(dn.includes(j)?'den':'')))+'" onclick="adDPTog('+i+','+j+')">'+(sel.includes(j)?'YES · ':'')+q$(it)+(dn.includes(j)?' <i class="dnote">'+L('history: no','historia: no')+'</i>':'')+htBtn(it)+'</span>');
     h+='</div><div class="algo-actions" style="margin-top:8px">'+(sug.length?'<button onclick="adDPUse('+i+')">✓ Use interview answers ('+sug.length+')</button>':'')+(dpHasPE(p,st)?'<button class="ghost" onclick="adDPNone('+i+',true)">'+L('None — examined, normal','Ninguno — examinado, normal')+' ➜</button><button class="ghost" onclick="adDPNone('+i+')">'+L('None — not examined','Ninguno — no examinado')+' ➜</button>':'<button class="ghost" onclick="adDPNone('+i+')">'+(st.none?'None':'None / next')+' ➜</button>')+(done?'<button class="ghost" onclick="adUndo('+i+')">↺ redo</button>':'')+'</div>';
     if(done&&!fired&&st.lo)h+='<div class="fuq">'+q$(st.lo)+'</div>';
     if(done&&fired){
@@ -2831,14 +2856,6 @@ function adScreenHtml(p,R,opts){
     if(done&&!fired&&st.none&&sel.length===0)h+='<div class="fuq">● None — see decision below.</div>';
     h+='</div>';
   }
-  const _fo=foldOn();
-  if(_fo){const vs=[['bp','BP'],['hr','HR'],['temp','T'],['spo2','SpO2']].filter(([k])=>(gVitals[k]||'').trim()).map(([k,l])=>l+' '+gVitals[k].trim());
-    if(ad.ret)vs.unshift(L('return visit','regreso'));
-    const o=isFold('opt',ad.ret);h+=foldRow('opt',L('Vitals · LMP · return visit','Vitales · FUM · regreso'),vs.length?q$(vs.join(' · ')):L('optional','opcional'),o,ad.ret);
-    if(!o)return h;h+='<div class="field fbody">'+adPatientInner()+adVitalsInputs();}
-  else h+='<details class="dd" ontoggle="dd(\'adopt\',this.open)" '+((openDD.has('adopt')||ad.ret)?'open':'')+'><summary>Optional: vitals (if taken), LMP, return for same complaint'+(ad.ret?' <b class="cnt">return</b>':'')+'</summary><div style="padding:8px 10px">'+adPatientInner()+adVitalsInputs();
-  h+='<div class="field"><div class="lab"><span class="tag s2">↩</span><span class="name">Returning for the same complaint?</span><span class="ask">M-1: never re-screened below AEM</span></div><div class="chips"><span class="chip '+(ad.ret?'on':'')+'" onclick="ad.ret=!ad.ret;if(!ad.ret)ad.worse=false;renderMain();renderNote()">Return for same complaint (already treated)</span>'+(ad.ret?'<span class="chip '+(ad.worse?'on':'')+'" onclick="ad.worse=!ad.worse;renderMain();renderNote()">Worsening / already seen by provider or AEM → clinic</span>':'')+'</div></div>';
-  h+=_fo?'</div>':'</div></details>';
   return h;
 }
 function adDecisionHtml(p,R){
@@ -3281,7 +3298,7 @@ async function tryUnlock(){
 }
 function lockNow(){if(settings.pin){document.getElementById('lock').style.display='flex';}}
 function showLockIfNeeded(){if(settings.pin)document.getElementById('lock').style.display='flex';}
-const APP_VER='v48';
+const APP_VER='v49';
 function updateApp(b){
   /* Only wipe the offline copy if the server answers — tapping this with no signal used to leave the app dead.
      Solo borra la copia offline si el servidor responde. */
