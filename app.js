@@ -1769,7 +1769,7 @@ function setFs(d){fsBase=Math.min(19,Math.max(12,fsBase+d));document.body.style.
 ========================================================= */
 function joinSel(f,s){
   const sel=[...s.fields[f.id]].filter(x=>!x.startsWith('DENY::'));
-  const den=[...s.fields[f.id]].filter(x=>x.startsWith('DENY::')).map(x=>x.slice(6));
+  const den=dropDen([...s.fields[f.id]].filter(x=>x.startsWith('DENY::')).map(x=>x.slice(6)));
   const c=(s.custom[f.id]||'').trim();
   let parts=[...sel]; if(c)parts.push(c);
   let out='';
@@ -1811,7 +1811,7 @@ const AMPLE_IDS=['a','m','phx','l','e'];
    Redacción natural — la nota en párrafo suena escrita por un medic, no por un formulario. */
 const H_SIDE={right:'R',left:'L',bilateral:'bilat','right side':'R','left side':'L'};
 const H_ACT=['lifting','sports','duty shift','field training','PT','ruck','field','duty','ruck w/ kevlar'];
-function hSel(f,s){const all=[...(s.fields[f.id]||[])];const sel=all.filter(x=>!x.startsWith('DENY::'));const den=all.filter(x=>x.startsWith('DENY::')).map(x=>x.slice(6));const c=(s.custom[f.id]||'').trim();if(c)sel.push(c);return{sel,den};}
+function hSel(f,s,raw){const all=[...(s.fields[f.id]||[])];const sel=all.filter(x=>!x.startsWith('DENY::'));const den=dropDen(all.filter(x=>x.startsWith('DENY::')).map(x=>x.slice(6)),raw);const c=(s.custom[f.id]||'').trim();if(c)sel.push(c);return{sel,den};}
 function hSide(t,s){const f=t.fields.find(x=>x.id==='r');if(!f)return '';const {sel}=hSel(f,s);return sel.length===1&&H_SIDE[sel[0]]?H_SIDE[sel[0]]:'';}
 function hCC(t,s){const parts=[...s.cc];if(s.ccCustom.trim())parts.push(s.ccCustom.trim());if(!parts.length)return '';
   const sd=hSide(t,s),pre=t.ccPrefix||'';const msk=sd&&(t.fields.find(x=>x.id==='r')||{opts:[]}).opts.includes('right');
@@ -1885,7 +1885,7 @@ function sectionLines(t,s){
    Subjective / Objective / Assessment / Plan / Disposition. Same data as the compact note. */
 const SD_HPI=['o','pw','pb','q','r','rr','t','sx','e','seen','s2'];
 const SD_AMPLE={a:'Allergies',m:'Meds',phx:'PMH',l:'Last oral intake'};
-const SD_CAT={PN:'I — Next level of care now (ADTMC "Provider Now")',AEM:'II — AEM Now',MCP:'III — Minor Care Protocol (MCP)',SP:'IV — Specialty referral',APPT:'Appointment / referral requested'};
+const SD_CAT={PN:'I — Next level of care now',AEM:'II — AEM Now',MCP:'III — Minor Care Protocol (MCP)',SP:'IV — Specialty referral',APPT:'Appointment / referral requested'};
 /* ===== Clinic referral documentation (2/1AD memo, 16 Oct 2026 — para 5d(5)/(6), 8):
    referral in SOAP format with the reason for referral and care already done; DD 689 signed by a BAS medic;
    Soldier understands why and to which service. Referrals switch the note to SOAP-D automatically. */
@@ -1901,7 +1901,7 @@ function soapOn(){if(ad.fmt)return ad.fmt==='soapd';return refIsClinic()&&!bnOK(
 function refLines(){const hi=adHighest();if(!refIsClinic(hi))return [];if(!ad.ref)ad.ref={dd:false,told:false};
   if(bnOK())return [];
   const entries=noteEntries().filter(e=>e.level&&e.level!=='MCP');
-  const reason=paraOn()?entries.map(e=>(e.sumH||e.sum).replace(/\.$/,'')).join('; '):entries.map(e=>(e.sum||(e.title+' ('+e.id+')')).replace(/\.$/,'')+' ['+(SD_CAT[e.level]||e.level)+']'+((e.pos&&e.pos.length)?' — red flag: '+e.pos.join('; '):'')).join('; ');
+  const reason=paraOn()?entries.map(e=>(e.sumH||e.sum).replace(/\.$/,'')).join('; '):entries.map(e=>e.title+' ('+e.id+')'+((e.pos&&e.pos.length)?': red flag — '+e.pos.join('; '):(e.posf&&e.posf.length)?': '+e.posf.join(', '):'')).join('; ');
   const plans=[];noteActive().forEach(t=>[...state[t.id].plan].forEach(p=>{if(!plans.includes(p))plans.push(p);}));
   const A=adNoteParts(),care=plans.concat(A.plan).map(x=>x.replace(/\.$/,''));
   const to=hi==='PN'?'clinic — next level of care now (ER if emergent) per protocol':hi==='APPT'?'clinic appointment':hi==='SP'?'specialty service per protocol (via clinic)':'clinic sick call (0630–0700) or MOD (0900–1000 / 1300–1400)';
@@ -1985,7 +1985,6 @@ function soapdNote(stamp){
   const ccAll=[];active.forEach(t=>{const s=state[t.id];const parts=[...s.cc];if(s.ccCustom.trim())parts.push(s.ccCustom.trim());if(parts.length)ccAll.push(s.ccRaw&&!s.cc.size?'CC: '+parts.join(', ')+'.':'CC: C/o '+(t.ccPrefix||'')+parts.join(', ')+'.');});
   if(ccAll.length)ccAll.forEach(x=>L.push(x));else if(entries.length)L.push('CC: '+entries.map(e=>e.title).join('; ')+'.');
   const prot=entries.map(e=>e.title+' ('+e.id+')');
-  if(prot.length&&!paraOn())L.push('HPI — protocol: '+prot.join('; ')+'.');
   const ample=[];
   if(paraOn()){active.forEach(t=>{const h=hpiPara(t,state[t.id],['exam','lmp']);if(h)L.push((active.length>1?t.title.split('/')[0].trim()+' — ':'')+'HPI: '+h);});}
   else{
@@ -2010,12 +2009,8 @@ function soapdNote(stamp){
   entries.forEach(e=>{if(e.pe)OL.push('PE ('+e.id+'): '+e.pe);});
   if(OL.length){L.push('');L.push('O — OBJECTIVE');OL.forEach(x=>L.push(x));}
   const aStart=L.length;L.push('');L.push('A — ASSESSMENT');
-  if(entries.length){L.push('Algorithm / code: '+entries.map(e=>e.title+' ('+e.id+')').join('; ')+'.');
-    L.push('Protocol summary:');
-    entries.forEach(e=>{if(entries.length>1)L.push(' '+e.title+' ('+e.id+'):');
-      const ls=(e.lines||[]).map(x=>x.replace(/^\d+\.\s*/,''));const neg=ls.filter(x=>/^Negative:/.test(x));const rest=ls.filter(x=>!/^Negative:/.test(x));
-      const outL=(neg.length&&!ls.some(x=>/Positive:/.test(x)))?rest.concat(['No ADTMC decision criteria met.']):ls;
-      outL.forEach((x,i)=>L.push('  '+(i+1)+'. '+x));});
+  if(entries.length){
+    entries.forEach(e=>L.push(e.sumA));
     const pos=[];entries.forEach(e=>(e.pos||[]).forEach(x=>{if(!pos.includes(x))pos.push(x);}));
     if(pos.length)L.push('*** RED FLAG: '+pos.join('; ')+' ***');
   }
@@ -2033,7 +2028,7 @@ function soapdNote(stamp){
   if(hi==='AEM')L.push(ouOn()?ouLine('AEM'):settings.aemOn?'Referred to '+aemTxt()+' (AEM level) for evaluation.':'No Senior Medic / AEM available — referred to supervising privileged provider (clinic).');
   else if(ouOn())L.push(ouLine(hi));
   const mcp=entries.filter(e=>e.level==='MCP').map(e=>e.id);
-  if(mcp.length)L.push('MCP protocol(s): '+mcp.join(', ')+'.');
+  if(mcp.length>1)L.push('MCP protocols: '+mcp.join(', ')+'.');
   if(ad.prov.trim())L.push('Provider / AEM notified: '+ad.prov.trim()+'.');
   const dt=active.filter(t=>state[t.id].dispoTxt.trim());
   dt.forEach(t=>L.push('Disposition / counseling'+(dt.length>1?' ('+t.title.split('/')[0].trim()+')':'')+': '+state[t.id].dispoTxt.trim()));
@@ -2100,7 +2095,7 @@ function renderNote(){
   const dtpls=active.filter(t=>state[t.id].dispoTxt.trim());
   if(dtpls.length||A.dispo){
     L.push('');
-    if(A.dispo)L.push('DISPO: '+A.dispo);
+    if(A.dispo&&!(adHighest()==='PN'&&refLines().length))L.push('DISPO: '+A.dispo);
     dtpls.forEach(t=>L.push('DISPO'+(dtpls.length>1?' ('+t.title.split('/')[0].trim()+')':'')+': '+state[t.id].dispoTxt.trim()));
   }
   {const rl=refLines();if(rl.length){L.push('');rl.forEach(x=>L.push(x));}}
@@ -2189,6 +2184,17 @@ function adResetProto(){ad.dpOpen={};ad.planEdit=false;ad.dutyEdit=false;ad.iq=n
 function adResetAll(){adResetProto();ad.ou={on:false,unit:''};ad.ref={dd:false,told:false,bn:false,role:'',who:'',why:''};ad.fmt=null;ad.noAutoSoap=false;ad.pfb='';ad.linked=[];ad.ret=false;ad.worse=false;ad.prov='';ad.vovr=false;ad.sympBP=false;ad.stBP='';ad.stHR='';ad.prev=null;ad.log=[];
   gFlags.sex='';gFlags.female=false;gFlags.lmp='';gFlags.preg=false;gFlags.lact=false;gFlags.mrc='';}
 /* Screening answers -> history / exam wording (data/notetags.js) */
+/* Same finding said twice, or said both ways: the history chips (OPQRST) and the ADTMC screening can mention the same symptom.
+   Un mismo hallazgo dicho dos veces, o dicho en positivo y negativo: las fichas de historia y el tamizaje ADTMC pueden mencionar el mismo síntoma. */
+const OV_STOP=new Set(['pain','symptom','symptoms','history','severe','recent','present','with','from','that','have','worse','better','days','week','weeks','hours','after','before','reports','denies','unable','over','this','into','than']);
+function ovStems(x){return String(x).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>3&&!OV_STOP.has(w)).map(w=>w.slice(0,5));}
+function ovl(a,b){const A=ovStems(a),B=ovStems(b);if(!A.length||!B.length)return false;const sh=A.filter(w=>B.includes(w)).length;return sh>0&&sh/Math.min(A.length,B.length)>=.6;}
+/* A positive finding from the ADTMC screening wins over a "Denies" of the same thing in the history chips. / Un positivo del tamizaje gana sobre un "Denies" de lo mismo en la historia. */
+function scrYes(){const o=[];try{(ad.log||[]).forEach(e=>(e.yes||[]).forEach(x=>o.push(x)));if(ad.pid){const p=getP(ad.pid);if(p)(adTagLines(p).yes||[]).forEach(x=>o.push(x));}}catch(e){}return o;}
+function dropDen(den,raw){if(raw||!den.length)return den;const Y=scrYes();return Y.length?den.filter(d=>!Y.some(y=>ovl(y,d))):den;}
+function histFind(){const pos=[],den=[];try{noteActive().forEach(t=>{const s=state[t.id];[...s.cc].forEach(x=>pos.push(x));t.fields.forEach(f=>{if(f.id==='a'||f.id==='m')return;const h=hSel(f,s,true);h.sel.forEach(x=>pos.push(x));h.den.forEach(x=>den.push(x));});});}catch(e){}return{pos,den};}
+function noteConflicts(){const H=histFind(),out=[];try{noteEntries().forEach(e=>{(e.yes||[]).forEach(x=>{const d=H.den.find(h=>ovl(x,h));if(d)out.push(L('History says the Soldier denies “'+d+'” but the screening says “'+x+'”. The note keeps the positive.','La historia dice que niega “'+d+'” pero el tamizaje dice “'+x+'”. La nota deja el positivo.'));});
+  (e.no||[]).forEach(x=>{const d=H.pos.find(h=>ovl(x,h));if(d)out.push(L('Screening says denies “'+x+'” but the history reports “'+d+'”. The note keeps the positive.','El tamizaje dice que niega “'+x+'” pero la historia reporta “'+d+'”. La nota deja el positivo.'));});});}catch(e){}return out;}
 function adTagLines(p){
   const T=(typeof NOTE_TAGS!=='undefined'&&NOTE_TAGS[p.id])||null;const out={hpi:'',pe:''};if(!T)return out;
   // detail: 'minimal' = positives only · 'short' (default) = no red-flag negatives (the note already says "No red flags.") · 'full' = every pertinent negative
@@ -2205,7 +2211,11 @@ function adTagLines(p){
   let peOk=false;
   p.flow.forEach((st,i)=>{if(!st.items||!ad.dpDone[i])return;const a=ad.dp[i]||[];peOk=!!(ad.peOk&&ad.peOk[i]);st.items.forEach((it,j)=>put(it,a.includes(j),false));});
   const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i);
-  const y=uniq(yes),n=uniq(no).filter(x=>!y.includes(x));
+  const H=histFind();
+  const dk=x=>{const m=String(x).match(/(\d+)\s*(?:\+\s*)?(days?|d|wks?|weeks?)\b/i);return m?(+m[1])*(/^w/i.test(m[2])?7:1):0;};
+  const yd=new Set(uniq(yes).map(dk).filter(Boolean));
+  const y=uniq(yes).filter(x=>!H.pos.some(h=>ovl(x,h))),n=uniq(no).filter(x=>!(dk(x)&&yd.has(dk(x)))&&!y.includes(x)&&!yes.some(q=>ovl(x,q))&&!H.pos.some(h=>ovl(x,h))&&!H.den.some(h=>ovl(x,h)));
+  out.yes=uniq(yes);out.no=uniq(no);
   out.hpi=[y.length?'Reports '+y.join(', ')+'.':'',n.length?'Denies '+n.join(', ')+'.':''].filter(Boolean).join(' ');
   out.pe=uniq(pe).length?uniq(pe).join('. ')+'.':'';
   return out;
@@ -2227,8 +2237,10 @@ function updMulti(){
   const grp=(arr,ttl)=>arr.length>1?'<div class="mw-g"><span class="mw-t">'+ttl+'</span>'+arr.map(x=>'<span class="chip '+(ex.has(x.k)?'':'on')+'" onclick="noteTog(\''+x.k+'\')">'+(ex.has(x.k)?'✕ ':'✓ ')+q$(x.l)+'</span>').join('')+'</div>':'';
   const lk=ad.linked||[];const chained=prot.length>1&&prot.slice(1).every(x=>lk.includes(x.k.slice(3)));
   const h=chained?'':grp(prot,L('Protocols','Protocolos'))+grp(secs,L('History sections','Secciones de historia'));
-  box.innerHTML=h?'<div class="mw-h">⚠️ '+L('This note has more than one complaint. Tap any that does not belong to this patient to leave it out.','Esta nota tiene más de una queja. Toca la que no sea de este paciente para dejarla fuera.')+'</div>'+h:'';
-  box.style.display=h?'block':'none';
+  const cf=noteConflicts();
+  const cfH=cf.length?'<div class="mw-h">⚠️ '+L('Contradiction in this note','Contradicción en esta nota')+'</div>'+cf.map(x=>'<div class="mw" style="margin:4px 0">'+q$(x)+'</div>').join(''):'';
+  box.innerHTML=(h?'<div class="mw-h">⚠️ '+L('This note has more than one complaint. Tap any that does not belong to this patient to leave it out.','Esta nota tiene más de una queja. Toca la que no sea de este paciente para dejarla fuera.')+'</div>'+h:'')+cfH;
+  box.style.display=(h||cf.length)?'block':'none';
   const incl=a=>a.filter(x=>!ex.has(x.k)).length;
   const pk=document.getElementById('pkS');if(pk&&h&&(incl(prot)>1||incl(secs)>1))pk.innerHTML='<b style="color:var(--orange)">⚠️ '+L('More than one complaint — review','Más de una queja — revisar')+'</b>';
 }
@@ -2804,14 +2816,8 @@ function adDecisionHtml(p,R){
   let h=adResultCard(p,R);
   if(R.final==='MCP'||(R.final&&bnOK()&&refIsClinic(R.final))){
     const it=adPlanItems(p);
-    if(!ad.planEdit){const on=[];it.meds.filter(x=>x.on).forEach(x=>on.push('💊 '+adMedLine(x)));const adv=it.adv.filter(x=>x.on).map(x=>x.t);if(adv.length)on.push('🩹 '+adv.join('; '));
-      const act=it.act.filter(x=>x.on).map(x=>x.t);if(act.length)on.push('🏃 '+(it.dur.sel?it.dur.sel+': ':'')+act.join('; '));if(it.rtc.t&&it.rtc.on)on.push('↩ '+it.rtc.t);
-      h+='<div class="field plansum"><div class="lab"><span class="tag">📋</span><span class="name">'+L('Plan','Plan')+'</span><span class="clr" onclick="ad.planEdit=true;renderMain()">✏️ '+L('Edit','Editar')+'</span></div>'+(on.length?'<div class="pls">'+on.map(x=>'<div>'+q$(x)+'</div>').join('')+'</div>':'<div class="dim">'+L('Nothing selected — tap Edit.','Nada seleccionado — toca Editar.')+'</div>');
-      it.meds.filter(x=>x.on&&x.sf.w.length).forEach(x=>x.sf.w.forEach(w=>{h+='<div class="mw">⚠️ '+q$(x.t)+': '+q$(w)+'</div>';}));
-      h+=nkdaRow(it);
-      h+='</div>';}
-    else{
-    h+='<div class="field"><div class="lab"><span class="tag">📋</span><span class="name">Plan — suggested from your answers</span><span class="clr" onclick="ad.planEdit=false;renderMain()">✓ '+L('Done','Listo')+'</span><span class="ask">green = on the note · tap to add/remove</span><span class="clr" onclick="adClrPlan()" title="Back to suggested plan">↺ reset</span></div>';
+    {
+    h+='<div class="field"><div class="lab"><span class="tag">📋</span><span class="name">Plan — suggested from your answers</span><span class="ask">green = on the note · tap to add or remove</span><span class="clr" onclick="adClrPlan()" title="Back to suggested plan">↺ reset</span></div>';
     const chip=(x,txt)=>'<span class="chip '+(x.on?'on':'')+'" onclick="adPlTog(\''+x.key+'\')">'+(x.on?'✓ ':'')+q$(txt)+'</span>';
     if(it.meds.length){h+='<div class="fuq">Meds (ADTMC App. C)</div><div class="chips">'+it.meds.map(x=>chip(x,adMedLine(x))).join('')+'</div>';
       it.meds.filter(x=>x.on||x.sf.w.length).forEach(x=>{x.sf.w.forEach(w=>{h+='<div class="mw">⚠️ '+q$(x.t)+': '+q$(w)+'</div>';});if(x.on&&x.m&&x.m.max)h+='<div class="mi">'+q$(x.m.n.replace(/\s+\d.*$/,''))+' max '+q$(x.m.max)+(x.m.rx?' · Rx — notify provider first':'')+'</div>';});}
@@ -2823,8 +2829,7 @@ function adDecisionHtml(p,R){
     h+='</div>';
     }
     const t=TPLS.find(x=>x.id===cur),s=state[cur];
-    if(s.dispo&&!ad.dutyEdit){h+='<div class="field plansum" onclick="ad.dutyEdit=true;renderMain()" style="cursor:pointer"><div class="lab"><span class="tag">🪖</span><span class="name">'+L('Duty / profile','Servicio / profile')+'</span><span class="clr">✏️ '+L('Edit','Editar')+'</span></div><div class="pls">'+q$(s.dispoTxt||s.dispo)+'</div></div>';}
-    else{
+    {
     h+='<div class="field"><div class="lab"><span class="tag">🪖</span><span class="name">Duty status / profile</span><span class="ask">recommendation — pending CoC/provider</span>'+clrBtn(cur,'__dispo')+'</div><div class="chips">';
     Object.keys(t.dispo).forEach(k=>{h+='<span class="chip '+(s.dispo===k?'on':'')+'" onclick="setDispo(\''+cur+'\',\''+k+'\')">'+k+'</span>';});
     h+='</div><input type="text" placeholder="duty status text (editable)..." value="'+q$(s.dispoTxt)+'" oninput="dispoTxt(\''+cur+'\',this.value)"></div>';
@@ -3003,12 +3008,12 @@ function adProtoLines(p,R){
   if(ad.ret)L.push(++n+'. Return visit for same complaint'+(ad.worse?' — worsening / previously seen by provider or AEM.':' — not screened below AEM.'));
   for(let i=0;i<p.flow.length;i++){
     const st=p.flow[i];
-    if(st.ex!==undefined){const o=ad.out['x'+i];L.push(++n+'. '+st.ex+(o!==undefined&&st.out[o]?' Result: '+st.out[o].l+'.':''));continue;}
+    if(st.ex!==undefined){if(!sexOk(st.ex))continue;const o=ad.out['x'+i];L.push(++n+'. '+st.ex+(o!==undefined&&st.out[o]?' Result: '+st.out[o].l+'.':''));continue;}
     if(!ad.dpDone[i])break;
     const sel=ad.dp[i]||[];
-    const ps=st.items.filter((x,j)=>sel.includes(j)),ng=st.items.filter((x,j)=>!sel.includes(j));
+    const ps=st.items.filter((x,j)=>sel.includes(j)&&!isGenRf(x)&&sexOk(x)),ng=st.items.filter((x,j)=>!sel.includes(j)&&!isGenRf(x)&&sexOk(x));
     let s=++n+'. '+(ps.length?'Positive: '+ps.join(', ')+'. ':'')+(ng.length?'Negative: '+ng.join(', ')+'.':'');
-    if(st.yes&&st.yes.a&&sel.length>=(st.min||1))s+=' Action: '+st.yes.a+'.';
+    if(st.yes&&st.yes.a&&sel.length>=(st.min||1)&&sexOk(st.yes.a))s+=' Action: '+st.yes.a+'.';
     if(st.yes&&st.yes.out&&ad.out[i]!==undefined)s+=' Result: '+st.yes.out[ad.out[i]].l+'.';
     L.push(s);
   }
@@ -3024,7 +3029,7 @@ function adNoteParts(){
   if(gFlags.mrc.trim())out.assess.push('MRC: '+gFlags.mrc.trim()+'.');
   if(gFlags.aviation)out.assess.push('Flight/dive status.');
   entries.forEach(e=>{
-    out.assess.push(paraOn()&&e.sumH?e.sumH:e.sum);
+    out.assess.push(paraOn()&&e.sumH?e.sumH:(e.level&&e.level!=='MCP'?e.sumA:e.sum));
     (e.pos||[]).forEach(x=>{if(!out.rfpos.includes(x))out.rfpos.push(x);});
     (e.plan||[]).forEach(x=>out.plan.push(x));
   });
@@ -3038,26 +3043,36 @@ function adNoteParts(){
   if(ad.prov.trim())out.assess.push('Clinic notified: '+ad.prov.trim()+'.');
   return out;
 }
+/* Generic "Red flags present / Any red flag" decision-point items repeat the red-flag screen, so notes never list them as a separate finding.
+   Los items genéricos "Red flags present" repiten el tamizaje de banderas rojas; la nota no los lista como hallazgo aparte. */
+function isGenRf(x){return /^(any )?red flags?( present)?( \(.*\))?$/i.test(String(x).trim());}
+function femOnly(t){return /pregnan|\(females?\)|female|vagin|menstr|\bLMP\b|\bhCG\b/i.test(t);}
+function maleOnly(t){return /testic|scrot|penile|\bpenis\b|prostat/i.test(t);}
+function sexOk(t){return !(gFlags.sex==='M'&&femOnly(t))&&!(gFlags.sex==='F'&&maleOnly(t));}
 function adEntry(p,R){
   const rfs=rfList(p),neg=rfs.filter(f=>ad.rf[f]==='neg'),pos=rfs.filter(f=>ad.rf[f]==='pos');
   const bits=[];
   const anyV=Object.values(gVitals).some(x=>String(x).trim());const v=adVitals();
   if(anyV&&v.abn.length)bits.push('Abnormal vitals: '+v.abn.join('; ')+'.');
-  if(pos.length)bits.push('RED FLAG present: '+pos.join('; ')+'.');
+  const genRf=p.flow.some((st,i)=>st.items&&ad.dpDone[i]&&(ad.dp[i]||[]).some(j=>isGenRf(st.items[j])));
+  if(pos.length||genRf)bits.push('RED FLAG present'+(pos.length?': '+pos.join('; '):' (marked at the decision point)')+'.');
   else if(neg.length)bits.push(neg.length===rfs.length?'No red flags.':'Denies '+neg.join(', ')+'; other red flags not screened.');
   else if(rfs.length)bits.push('Red flags: not screened.');
-  const pf=[];
+  const pf=[],acts=[];
   for(let i=0;i<p.flow.length;i++){
     const st=p.flow[i];
-    if(st.ex!==undefined){const o=ad.out['x'+i];if(o!==undefined&&st.out&&st.out[o])bits.push('Test result: '+st.out[o].l+'.');continue;}
+    if(st.ex!==undefined){if(!sexOk(st.ex))continue;const o=ad.out['x'+i];if(o!==undefined&&st.out&&st.out[o])bits.push('Test result: '+st.out[o].l+'.');continue;}
     if(!ad.dpDone[i])break;
-    const sel=ad.dp[i]||[];st.items.forEach((x,j)=>{if(sel.includes(j))pf.push(x);});
+    const sel=ad.dp[i]||[];st.items.forEach((x,j)=>{if(sel.includes(j)&&!isGenRf(x)&&sexOk(x))pf.push(x);});
     if(st.yes&&st.yes.out&&ad.out[i]!==undefined&&sel.length>=(st.min||1))bits.push('Result: '+st.yes.out[ad.out[i]].l+'.');
+    if(st.yes&&st.yes.a&&sel.length>=(st.min||1)&&sexOk(st.yes.a))acts.push(st.yes.a.replace(/\.$/,''));
   }
   if(pf.length)bits.push('Positive: '+pf.join(', ')+'.');
+  if(acts.length)bits.push('Action: '+acts.join('; ')+'.');
   if(ad.ret)bits.push(ad.worse?'Return visit — worse / already seen by provider or AEM.':'Return visit for the same complaint.');
   const _tg=adTagLines(p);
-  return{id:p.id,title:p.title,level:R.final||null,pos,hpi:_tg.hpi,pe:_tg.pe,lines:adProtoLines(p,R),sumH:hTitle(p.title)+' (ADTMC '+p.id+')'+(hBits(bits).length?', '+hBits(bits).join('; '):'')+(R.final?' — '+hLvl(R.final):'')+'.',sum:p.title+' ('+p.id+')'+(bits.length||R.final?': ':'')+bits.join(' ')+(R.final?' → '+({PN:'Provider now.',AEM:'AEM today.',MCP:'Minor care.',SP:'Specialty referral.',APPT:'Appointment/referral.'}[R.final]||LV[R.final].s):''),plan:(R.final==='MCP'||(R.final&&bnOK()&&refIsClinic(R.final)))?adPlanLines(adPlanItems(p)):[]};
+  const _head=p.title+' ('+p.id+')'+(bits.length?': '+bits.join(' '):'');
+  return{id:p.id,title:p.title,level:R.final||null,pos,hpi:_tg.hpi,yes:_tg.yes,no:_tg.no,pe:_tg.pe,lines:adProtoLines(p,R),sumH:hTitle(p.title)+' (ADTMC '+p.id+')'+(hBits(bits).length?', '+hBits(bits).join('; '):'')+(R.final?' — '+hLvl(R.final):'')+'.',sum:_head+(R.final?(bits.length?' ':' ')+'→ '+({PN:'Next level of care now.',AEM:'AEM today.',MCP:'Minor care.',SP:'Specialty referral.',APPT:'Appointment/referral.'}[R.final]||LV[R.final].s):''),sumA:_head,posf:pf,plan:(R.final==='MCP'||(R.final&&bnOK()&&refIsClinic(R.final)))?adPlanLines(adPlanItems(p)):[]};
 }
 /* ---- suggestions inside the classic templates ---- */
 const CCMAP={
@@ -3237,7 +3252,7 @@ async function tryUnlock(){
 }
 function lockNow(){if(settings.pin){document.getElementById('lock').style.display='flex';}}
 function showLockIfNeeded(){if(settings.pin)document.getElementById('lock').style.display='flex';}
-const APP_VER='v46';
+const APP_VER='v47';
 function updateApp(b){
   /* Only wipe the offline copy if the server answers — tapping this with no signal used to leave the app dead.
      Solo borra la copia offline si el servidor responde. */
