@@ -1079,6 +1079,8 @@ function updPeek(){
   const ln=txt.split('\n').map(x=>x.trim()).filter(Boolean);
   const cc=ln.find(x=>/^(CC|S):/.test(x));
   s.textContent=cc?cc.replace(/^(CC|S):\s*/,''):(ln.length>1?L('Tap to open','Toca para abrir'):L('Tap options — the note builds itself','Toca opciones — la nota se arma sola'));
+  /* Red dot when the history and the screening disagree, so it is seen even with the note closed. / Punto rojo cuando historia y tamizaje no coinciden. */
+  try{const cf=noteConflicts();if(cf.length){t.textContent=L('Note','Nota')+' 🔴';s.innerHTML='<b style="color:var(--orange)">⚠️ '+L('Contradiction — tap to review','Contradicción — toca para revisar')+'</b>';}}catch(e){}
 }
 function renderMore(){
   const row=(ic,txt,on)=>'<div class="prow" onclick="'+on+'"><span class="ptit">'+ic+' '+txt+'</span><span class="dim">›</span></div>';
@@ -1149,6 +1151,7 @@ function renderMain(){
   if(ad.pid&&foldPid!==ad.pid){foldPid=ad.pid;delete foldCur.cc;}
   let h=ad.pid?(adHeadHtml(getP(ad.pid))+(_fo?_sec(L('Complaint','Motivo de consulta')):'<div class="secbar">1 · '+(_rfTop?L('Chief complaint & red flags','Motivo de consulta y banderas rojas'):_hlab)+'</div>')):`<h2 class="tpl">${t.icon} ${t.title}</h2><p class="tpl-sub">Select the CC first — <span style="color:var(--chipx-txt)">green problem-specific options</span> will appear in each field. Dashed = "denies". The note builds on the right.</p>`;
   if(hmode()!=='quick')h+=_fo?'<button class="gstart sm" onclick="startGuided()">▶ '+L('Guided interview','Entrevista guiada')+'</button>':`<button class="gstart" onclick="startGuided()">▶ Guided interview — one question at a time</button>`;
+  if(ad.pid&&typeof EXAMPLES!=='undefined'&&EXAMPLES[ad.pid])h+='<button class="exlink" onclick="exShow(\''+ad.pid+'\')">📄 '+L('See an example note','Ver una nota de ejemplo')+'</button>';
   if(hmode()!=='quick')h+=`<div class="warn">${erText(t)}</div>`;
   if(hmode()!=='full')h+=`<div class="note-hint">${hmode()==='quick'?'This visit does not need a full history.':'Focused history for this complaint.'} <span class="chip" onclick="adFullHist()">+ Add full OPQRST / AMPLE</span></div>`;
   if(!ad.pid)h+=adPatientCard()+adVBanner();
@@ -1202,7 +1205,7 @@ function renderMain(){
   if(_hOpen){
   h+='<div class="hwrap'+(_fo?' fbody':'')+'">';
   if(vf.length>2){
-    h+='<div class="hprog">'+vf.map(f=>'<span class="hl'+(hasC(f)?' done':'')+(f.id===s.focus?' cur':'')+'" onclick="fOpen(\''+cur+'\',\''+f.id+'\')" title="'+q$(f.name)+'">'+f.tag+'</span>').join('')+(fi>0?'<span class="hall" onclick="fOpen(\''+cur+'\',null)">'+L('Show all','Ver todo')+'</span>':'')+(ampleCan(t,s)?'<span class="hall amp" onclick="ampleNeg()" title="NKDA · no meds · no relevant hx · normal intake">⚡ '+L('AMPLE negative','AMPLE negativo')+'</span>':'')+'</div>';
+    h+='<div class="hprog">'+vf.map(f=>'<span class="hl'+(hasC(f)?' done':'')+(f.id===s.focus?' cur':'')+'" onclick="fOpen(\''+cur+'\',\''+f.id+'\')" title="'+q$(f.name)+'">'+({pw:'P↓',pb:'P↑',phx:'PMH',rr:'Rad'}[f.id]||f.tag)+'</span>').join('')+(fi>0?'<span class="hall" onclick="fOpen(\''+cur+'\',null)">'+L('Show all','Ver todo')+'</span>':'')+(ampleCan(t,s)?'<span class="hall amp" onclick="ampleNeg()" title="NKDA · no meds · no relevant hx · normal intake">⚡ '+L('AMPLE negative','AMPLE negativo')+'</span>':'')+'</div>';
   }
   vf.forEach((f,i)=>{
     if(i<fi){
@@ -2134,9 +2137,35 @@ document.addEventListener('input',e=>{
   w.style.display=list.length?'block':'none';
 },true);
 // Finish patient in one tap: copy the note, save it to Saved, clear for the next Soldier; offer the next one in the triage line.
-function finishPatient(btn){const txt=document.getElementById('note').textContent.trim();
+/* Last look before copying: things a new medic forgets. Each is a reminder; "Finish anyway" always works.
+   Último vistazo antes de copiar: lo que un médico nuevo olvida. Son recordatorios; "Terminar así" siempre funciona. */
+function finishChecks(txt){const o=[];
+  try{noteConflicts().forEach(x=>o.push(x));}catch(e){}
+  try{const hi=adHighest(),clin=refIsClinic(hi)&&!bnOK();
+   if(medsRecommended()&&/Allergies: not documented|Allergies: not documented/i.test(txt))o.push(L('A medication is recommended but allergies are not documented.','Se recomienda un medicamento pero no se documentaron alergias.'));
+   if(medsRecommended()&&gFlags.female&&/LMP: not documented/i.test(txt))o.push(L('A medication is recommended but LMP is not documented.','Se recomienda un medicamento pero no se documentó el LMP.'));
+   if(hi==='MCP'&&!/(^|\n)(P — PLAN|PLAN:|P:)/.test(txt))o.push(L('Minor care but the plan is empty — tap what you recommend.','Cuidado menor pero el plan está vacío — toca lo que recomiendas.'));
+   if(clin){if(!(ad.ref&&ad.ref.dd))o.push(L('Clinic referral: DD 689 not marked as signed.','Referido a la clínica: DD 689 sin marcar como firmado.'));
+    if(!(ad.ref&&ad.ref.told))o.push(L('Clinic referral: not marked that the Soldier was told why and which service.','Referido a la clínica: no se marcó que el soldado sabe por qué y a qué servicio.'));
+    if(/VS: not taken|VS not taken/.test(txt))o.push(L('Clinic referral without any vitals documented.','Referido a la clínica sin ningún signo vital documentado.'));}
+   if(ad.pid){const R=adEval(getP(ad.pid));if(R.rfPend>0)o.push(L('Red flags not screened.','Banderas rojas sin revisar.'));}
+  }catch(e){}
+  return o;}
+/* Example note for the protocol (made by tools/gen-examples.js) — shows how a finished note reads, never touches the case in progress.
+   Nota de ejemplo del protocolo — muestra cómo queda una nota terminada, sin tocar el caso en curso. */
+function exShow(id,fmt){const E=(typeof EXAMPLES!=='undefined')&&EXAMPLES[id];if(!E)return;fmt=fmt||(soapOn()?'s':'c');fcClose();
+  const d=document.createElement('div');d.id='fcBox';d.className='fcbox';
+  const tab=(k,t)=>'<button class="chip '+(fmt===k?'on':'')+'" onclick="exShow(\''+id+'\',\''+k+'\')">'+t+'</button>';
+  d.innerHTML='<div class="fc-in"><div class="fc-t">'+L('Example note — ','Nota de ejemplo — ')+q$(getP(id).title)+'</div><div class="chips" style="margin:0 0 8px">'+tab('c',L('Short (default)','Corta (por defecto)'))+tab('s','SOAP-D')+'</div><pre class="ex-pre">'+q$(E[fmt]||E.c)+'</pre><div class="dim" style="font-size:.85em;margin-top:6px">'+L('Example only — made-up answers, not a real Soldier. Your note uses what you tapped.','Solo ejemplo — respuestas inventadas, no es un soldado real. Tu nota usa lo que tú toques.')+'</div><div class="fc-b"><button class="fc-back" onclick="fcClose()">'+L('Close','Cerrar')+'</button></div></div>';
+  document.body.appendChild(d);}
+function fcClose(){const e=document.getElementById('fcBox');if(e)e.remove();}
+function fcShow(list,btn){fcClose();window._fcBtn=btn;const d=document.createElement('div');d.id='fcBox';d.className='fcbox';
+  d.innerHTML='<div class="fc-in"><div class="fc-t">'+L('Before you copy — check:','Antes de copiar — revisa:')+'</div>'+list.map(x=>'<div class="fc-i">• '+q$(x)+'</div>').join('')+'<div class="fc-b"><button class="fc-back" onclick="fcClose()">'+L('Go back and fix','Volver y corregir')+'</button><button class="fc-go" onclick="fcClose();finishPatient(window._fcBtn,true)">'+L('Finish anyway','Terminar así')+'</button></div></div>';
+  document.body.appendChild(d);}
+function finishPatient(btn,force){const txt=document.getElementById('note').textContent.trim();
   if(!txt||txt.startsWith('Tap options')||txt.startsWith('Pick a complaint'))return;
   if(piiFind(txt).length){savePatient(btn);return;}
+  if(!force){const ck=finishChecks(txt);if(ck.length){fcShow(ck,btn);return;}}
   const warnRef=refIsClinic()&&!(ad.ref&&ad.ref.dd);
   copyTxt(txt,null);tmMark('finish');savePatient(btn);
   const nx=(typeof iqList!=='undefined')?iqList.filter(e=>!e.seen).sort((a,b)=>iqRank(b)-iqRank(a))[0]:null;
@@ -2187,12 +2216,12 @@ function adResetAll(){adResetProto();ad.ou={on:false,unit:''};ad.ref={dd:false,t
 /* Same finding said twice, or said both ways: the history chips (OPQRST) and the ADTMC screening can mention the same symptom.
    Un mismo hallazgo dicho dos veces, o dicho en positivo y negativo: las fichas de historia y el tamizaje ADTMC pueden mencionar el mismo síntoma. */
 const OV_STOP=new Set(['pain','symptom','symptoms','history','severe','recent','present','with','from','that','have','worse','better','days','week','weeks','hours','after','before','reports','denies','unable','over','this','into','than']);
-function ovStems(x){return String(x).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>3&&!OV_STOP.has(w)).map(w=>w.slice(0,5));}
-function ovl(a,b){const A=ovStems(a),B=ovStems(b);if(!A.length||!B.length)return false;const sh=A.filter(w=>B.includes(w)).length;return sh>0&&sh/Math.min(A.length,B.length)>=.6;}
+function ovStems(x){return String(x).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>3&&!OV_STOP.has(w)).map(w=>w.replace(/(ing|es|ed|s)$/,'').slice(0,6));}
+function ovl(a,b){const A=ovStems(a),B=ovStems(b);if(!A.length||!B.length)return false;const sh=A.filter(w=>B.includes(w)).length;if(!sh)return false;const mx=Math.max(A.length,B.length),mn=Math.min(A.length,B.length);return sh/mx>=.6||(mn===1&&mx<=2);}
 /* A positive finding from the ADTMC screening wins over a "Denies" of the same thing in the history chips. / Un positivo del tamizaje gana sobre un "Denies" de lo mismo en la historia. */
 function scrYes(){const o=[];try{(ad.log||[]).forEach(e=>(e.yes||[]).forEach(x=>o.push(x)));if(ad.pid){const p=getP(ad.pid);if(p)(adTagLines(p).yes||[]).forEach(x=>o.push(x));}}catch(e){}return o;}
 function dropDen(den,raw){if(raw||!den.length)return den;const Y=scrYes();return Y.length?den.filter(d=>!Y.some(y=>ovl(y,d))):den;}
-function histFind(){const pos=[],den=[];try{noteActive().forEach(t=>{const s=state[t.id];[...s.cc].forEach(x=>pos.push(x));t.fields.forEach(f=>{if(f.id==='a'||f.id==='m')return;const h=hSel(f,s,true);h.sel.forEach(x=>pos.push(x));h.den.forEach(x=>den.push(x));});});}catch(e){}return{pos,den};}
+function histFind(){const pos=[],den=[];try{noteActive().forEach(t=>{const s=state[t.id];t.fields.forEach(f=>{if(f.id==='a'||f.id==='m')return;const h=hSel(f,s,true);h.sel.forEach(x=>pos.push(x));h.den.forEach(x=>den.push(x));});});}catch(e){}return{pos,den};}
 function noteConflicts(){const H=histFind(),out=[];try{noteEntries().forEach(e=>{(e.yes||[]).forEach(x=>{const d=H.den.find(h=>ovl(x,h));if(d)out.push(L('History says the Soldier denies “'+d+'” but the screening says “'+x+'”. The note keeps the positive.','La historia dice que niega “'+d+'” pero el tamizaje dice “'+x+'”. La nota deja el positivo.'));});
   (e.no||[]).forEach(x=>{const d=H.pos.find(h=>ovl(x,h));if(d)out.push(L('Screening says denies “'+x+'” but the history reports “'+d+'”. The note keeps the positive.','El tamizaje dice que niega “'+x+'” pero la historia reporta “'+d+'”. La nota deja el positivo.'));});});}catch(e){}return out;}
 function adTagLines(p){
@@ -3252,7 +3281,7 @@ async function tryUnlock(){
 }
 function lockNow(){if(settings.pin){document.getElementById('lock').style.display='flex';}}
 function showLockIfNeeded(){if(settings.pin)document.getElementById('lock').style.display='flex';}
-const APP_VER='v47';
+const APP_VER='v48';
 function updateApp(b){
   /* Only wipe the offline copy if the server answers — tapping this with no signal used to leave the app dead.
      Solo borra la copia offline si el servidor responde. */

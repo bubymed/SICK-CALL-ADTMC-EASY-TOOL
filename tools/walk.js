@@ -50,6 +50,21 @@ const URL = 'file://' + path.join(__dirname, '..', 'index.html');
   const gate = await p.evaluate(() => { resetAll(); tabGo('adtmc'); adOpen('B-8'); const locked = !!document.querySelector('.rfgate') && !document.querySelector('.hwrap'); adRfAll(); const open = !document.querySelector('.rfgate'); return { locked, open }; });
   if (!gate.locked) errs.push('red-flag gate: page was not locked before answering');
   if (!gate.open) errs.push('red-flag gate: page stayed locked after "None of them"');
+  // Example notes + pre-finish check.
+  const ux = await p.evaluate(() => {
+    resetAll(); tabGo('adtmc'); adOpen('A-3'); gfSex('M'); adRfAll();
+    getP('A-3').flow.forEach((s, i) => { if (s.items) adDPTog(i, 0); }); // clinic referral, DD 689 not marked
+    renderMain(); renderNote();
+    const hasLink = !!document.querySelector('.exlink');
+    exShow('A-3'); const exOpen = !!document.getElementById('fcBox') && /Example only/.test(document.getElementById('fcBox').textContent); fcClose();
+    finishPatient(document.body); const checkOpen = !!document.getElementById('fcBox') && /DD 689/.test(document.getElementById('fcBox').textContent); fcClose();
+    return { hasLink, exOpen, checkOpen };
+  });
+  if (!ux.hasLink) errs.push('example link missing on the protocol screen');
+  if (!ux.exOpen) errs.push('example note did not open');
+  if (!ux.checkOpen) errs.push('pre-finish check did not open for an unmarked DD 689');
+  const noEx = await p.evaluate(() => PR.filter(x => !EXAMPLES[x.id] || !EXAMPLES[x.id].c || !EXAMPLES[x.id].s).map(x => x.id));
+  if (noEx.length) errs.push('no example note for: ' + noEx.join(', '));
   // Reload with a saved case must not blank the app.
   await p.evaluate(() => { resetAll(); adOpen('C-7'); adDPNone(0); adDPNone(1); adDPTog(2, 0); renderNote(); });
   await p.reload(); await p.waitForTimeout(600);
